@@ -121,6 +121,9 @@ jobs:
           else:
               Image.new('RGBA', (192,192), (200,30,30,255)).save('toolchain/icon/mipmap-xxxhdpi/ic_launcher.png')
           PY
+          mkdir -p android/res/mipmap-xxxhdpi
+          cp toolchain/icon/mipmap-xxxhdpi/ic_launcher.png android/res/mipmap-xxxhdpi/icon_back.png
+          cp toolchain/icon/mipmap-xxxhdpi/ic_launcher.png android/res/mipmap-xxxhdpi/icon_front.png
       - name: keystore
         run: |
           mkdir -p "$HOME/.android"
