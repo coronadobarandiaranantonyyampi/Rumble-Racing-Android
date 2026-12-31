@@ -38,22 +38,33 @@ namespace
     int g_logcatPipeFds[2]{-1, -1};
     std::thread g_logcatThread;
     constexpr const char *kSharedDebugLog = "/sdcard/RumbleRacing/debug.log";
+    constexpr const char *kFallbackDebugLog = "/storage/emulated/0/Android/data/com.rumble.port/files/debug.log";
+
+    void logFatalLine(const char *line)
+    {
+        FILE *file = std::fopen(kSharedDebugLog, "a");
+        if (!file) file = std::fopen(kFallbackDebugLog, "a");
+        if (file) { std::fprintf(file, "%s\n", line); std::fflush(file); std::fclose(file); }
+        __android_log_write(ANDROID_LOG_ERROR, "ps2x", line);
+    }
 
     _Unwind_Reason_Code logStackFrame(_Unwind_Context *context, void *data)
     {
         auto *frame = static_cast<unsigned *>(data);
         const std::uintptr_t address = _Unwind_GetIP(context);
         if (!address) return _URC_END_OF_STACK;
-        std::cerr << "[stack] #" << (*frame)++ << " 0x" << std::hex << address << std::dec << std::endl;
+        char line[96];
+        std::snprintf(line, sizeof line, "[stack] #%u 0x%llx", (*frame)++, static_cast<unsigned long long>(address));
+        logFatalLine(line);
         return _URC_NO_REASON;
     }
 
     void logStackTrace()
     {
-        std::cerr << "[stack] native backtrace:" << std::endl;
+        logFatalLine("[stack] native backtrace:");
         unsigned frame = 0;
         _Unwind_Backtrace(logStackFrame, &frame);
-        if (!frame) std::cerr << "[stack] no frames available" << std::endl;
+        if (!frame) logFatalLine("[stack] no frames available");
     }
 
     void stopLogcatRedirect()
@@ -166,7 +177,11 @@ namespace
     {
         std::set_terminate([]()
                            {
+#if defined(__ANDROID__)
+                               logFatalLine("[terminate] unhandled exception");
+#else
                                std::cerr << "[terminate] unhandled exception" << std::endl;
+#endif
                                const std::exception_ptr ep = std::current_exception();
                                if (ep)
                                {
@@ -176,17 +191,34 @@ namespace
                                    }
                                    catch (const std::system_error &e)
                                    {
+#if defined(__ANDROID__)
+                                       char line[512];
+                                       std::snprintf(line, sizeof line, "[terminate] std::system_error code=%d category=%s message=%s",
+                                                     e.code().value(), e.code().category().name(), e.what());
+                                       logFatalLine(line);
+#else
                                        std::cerr << "[terminate] std::system_error code=" << e.code().value()
                                                  << " category=" << e.code().category().name()
                                                  << " message=" << e.what() << std::endl;
+#endif
                                    }
                                    catch (const std::exception &e)
                                    {
+#if defined(__ANDROID__)
+                                       char line[512];
+                                       std::snprintf(line, sizeof line, "[terminate] std::exception: %s", e.what());
+                                       logFatalLine(line);
+#else
                                        std::cerr << "[terminate] std::exception: " << e.what() << std::endl;
+#endif
                                    }
                                    catch (...)
                                    {
+#if defined(__ANDROID__)
+                                       logFatalLine("[terminate] non-std exception");
+#else
                                        std::cerr << "[terminate] non-std exception" << std::endl;
+#endif
                                    }
                                }
 #if defined(__ANDROID__)
@@ -410,14 +442,24 @@ int main(int argc, char *argv[])
     }
     catch (const std::exception &e)
     {
+#if defined(__ANDROID__)
+        char line[1024];
+        std::snprintf(line, sizeof line, "[main] fatal exception: %s", e.what());
+        logFatalLine(line);
+#else
         std::cerr << "[main] fatal exception: " << e.what() << std::endl;
+#endif
 #if defined(__ANDROID__)
         logStackTrace();
 #endif
     }
     catch (...)
     {
+#if defined(__ANDROID__)
+        logFatalLine("[main] fatal exception: unknown");
+#else
         std::cerr << "[main] fatal exception: unknown" << std::endl;
+#endif
 #if defined(__ANDROID__)
         logStackTrace();
 #endif
