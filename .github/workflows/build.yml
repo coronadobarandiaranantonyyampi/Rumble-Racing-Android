@@ -52,7 +52,14 @@ jobs:
       - name: configure
         run: bash android/configure.sh
       - name: build
-        run: bash android/build.sh "${{ inputs.target }}"
+        run: |
+          set +e
+          bash android/build.sh "${{ inputs.target }}" > build.log 2>&1
+          code=$?
+          tail -50 build.log
+          echo "===== ERRORES ====="
+          grep -n -B2 -A2 "error:" build.log | head -100
+          exit $code
       - name: apk
         if: inputs.target == 'ps2EntryRunner'
         run: bash android/apk.sh
@@ -60,4 +67,6 @@ jobs:
         if: always()
         with:
           name: apk
-          path: toolchain/apk/rumble-32bit.apk
+          path: |
+            toolchain/apk/rumble-32bit.apk
+            build.log
