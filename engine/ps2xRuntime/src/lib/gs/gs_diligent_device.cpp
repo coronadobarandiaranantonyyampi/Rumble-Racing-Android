@@ -1056,14 +1056,14 @@ struct GSDiligentDevice::Impl
 #if PS2X_GPU_Vk
         case Api::Vulkan:
         {
-            RUNTIME_LOG("[vulkan] getting Diligent Vulkan factory" << std::endl);
+            RUNTIME_LOG("[vulkan] getting Diligent Vulkan factory\n");
             auto *factory = GetEngineFactoryVk();
             EngineVkCreateInfo ci;
             ChooseAdapter(factory, ci);
-            RUNTIME_LOG("[vulkan] creating device and contexts" << std::endl);
+            RUNTIME_LOG("[vulkan] creating device and contexts\n");
             factory->CreateDeviceAndContextsVk(ci, &device, &context);
-            if (device && context) RUNTIME_LOG("[vulkan] device and contexts initialized" << std::endl);
-            else RUNTIME_ERROR("[vulkan] device or context creation returned null" << std::endl);
+            if (device && context) RUNTIME_LOG("[vulkan] device and contexts initialized\n");
+            else RUNTIME_ERROR("[vulkan] device or context creation returned null\n");
             break;
         }
 #endif
