@@ -44,13 +44,25 @@ jobs:
           #if defined(__ARM_NEON) && !defined(__aarch64__)
           #include <math.h>
           #include <string.h>
-          typedef int64x2_t float64x2_t;
-          static inline int64x2_t vzip1q_s64(int64x2_t a, int64x2_t b){ return vcombine_s64(vget_low_s64(a), vget_low_s64(b)); }
-          static inline int64x2_t vzip2q_s64(int64x2_t a, int64x2_t b){ return vcombine_s64(vget_high_s64(a), vget_high_s64(b)); }
-          static inline int32x4_t vzip1q_s32(int32x4_t a, int32x4_t b){ int32x2x2_t z=vzip_s32(vget_low_s32(a),vget_low_s32(b)); return vcombine_s32(z.val[0],z.val[1]); }
-          static inline int32x4_t vzip2q_s32(int32x4_t a, int32x4_t b){ int32x2x2_t z=vzip_s32(vget_high_s32(a),vget_high_s32(b)); return vcombine_s32(z.val[0],z.val[1]); }
+          typedef int32x4_t float64x2_t;
+          static inline int8x16_t vzip1q_s8(int8x16_t a, int8x16_t b){ int8x8x2_t z=vzip_s8(vget_low_s8(a),vget_low_s8(b)); return vcombine_s8(z.val[0],z.val[1]); }
+          static inline int8x16_t vzip2q_s8(int8x16_t a, int8x16_t b){ int8x8x2_t z=vzip_s8(vget_high_s8(a),vget_high_s8(b)); return vcombine_s8(z.val[0],z.val[1]); }
+          static inline uint8x16_t vzip1q_u8(uint8x16_t a, uint8x16_t b){ uint8x8x2_t z=vzip_u8(vget_low_u8(a),vget_low_u8(b)); return vcombine_u8(z.val[0],z.val[1]); }
+          static inline uint8x16_t vzip2q_u8(uint8x16_t a, uint8x16_t b){ uint8x8x2_t z=vzip_u8(vget_high_u8(a),vget_high_u8(b)); return vcombine_u8(z.val[0],z.val[1]); }
           static inline int16x8_t vzip1q_s16(int16x8_t a, int16x8_t b){ int16x4x2_t z=vzip_s16(vget_low_s16(a),vget_low_s16(b)); return vcombine_s16(z.val[0],z.val[1]); }
           static inline int16x8_t vzip2q_s16(int16x8_t a, int16x8_t b){ int16x4x2_t z=vzip_s16(vget_high_s16(a),vget_high_s16(b)); return vcombine_s16(z.val[0],z.val[1]); }
+          static inline uint16x8_t vzip1q_u16(uint16x8_t a, uint16x8_t b){ uint16x4x2_t z=vzip_u16(vget_low_u16(a),vget_low_u16(b)); return vcombine_u16(z.val[0],z.val[1]); }
+          static inline uint16x8_t vzip2q_u16(uint16x8_t a, uint16x8_t b){ uint16x4x2_t z=vzip_u16(vget_high_u16(a),vget_high_u16(b)); return vcombine_u16(z.val[0],z.val[1]); }
+          static inline int32x4_t vzip1q_s32(int32x4_t a, int32x4_t b){ int32x2x2_t z=vzip_s32(vget_low_s32(a),vget_low_s32(b)); return vcombine_s32(z.val[0],z.val[1]); }
+          static inline int32x4_t vzip2q_s32(int32x4_t a, int32x4_t b){ int32x2x2_t z=vzip_s32(vget_high_s32(a),vget_high_s32(b)); return vcombine_s32(z.val[0],z.val[1]); }
+          static inline uint32x4_t vzip1q_u32(uint32x4_t a, uint32x4_t b){ uint32x2x2_t z=vzip_u32(vget_low_u32(a),vget_low_u32(b)); return vcombine_u32(z.val[0],z.val[1]); }
+          static inline uint32x4_t vzip2q_u32(uint32x4_t a, uint32x4_t b){ uint32x2x2_t z=vzip_u32(vget_high_u32(a),vget_high_u32(b)); return vcombine_u32(z.val[0],z.val[1]); }
+          static inline float32x4_t vzip1q_f32(float32x4_t a, float32x4_t b){ float32x2x2_t z=vzip_f32(vget_low_f32(a),vget_low_f32(b)); return vcombine_f32(z.val[0],z.val[1]); }
+          static inline float32x4_t vzip2q_f32(float32x4_t a, float32x4_t b){ float32x2x2_t z=vzip_f32(vget_high_f32(a),vget_high_f32(b)); return vcombine_f32(z.val[0],z.val[1]); }
+          static inline int64x2_t vzip1q_s64(int64x2_t a, int64x2_t b){ return vcombine_s64(vget_low_s64(a), vget_low_s64(b)); }
+          static inline int64x2_t vzip2q_s64(int64x2_t a, int64x2_t b){ return vcombine_s64(vget_high_s64(a), vget_high_s64(b)); }
+          static inline uint64x2_t vzip1q_u64(uint64x2_t a, uint64x2_t b){ return vcombine_u64(vget_low_u64(a), vget_low_u64(b)); }
+          static inline uint64x2_t vzip2q_u64(uint64x2_t a, uint64x2_t b){ return vcombine_u64(vget_high_u64(a), vget_high_u64(b)); }
           static inline uint8x16_t vqtbl1q_u8(uint8x16_t t, uint8x16_t idx){
             uint8x8x2_t tbl; tbl.val[0]=vget_low_u8(t); tbl.val[1]=vget_high_u8(t);
             return vcombine_u8(vtbl2_u8(tbl,vget_low_u8(idx)), vtbl2_u8(tbl,vget_high_u8(idx)));
@@ -70,10 +82,10 @@ jobs:
           static inline float64x2_t vsqrtq_f64(float64x2_t a){ double x[2]; memcpy(x,&a,16); x[0]=sqrt(x[0]); x[1]=sqrt(x[1]); float64x2_t r; memcpy(&r,x,16); return r; }
           #define vgetq_lane_f64(a,lane) ({ double _v[2]; memcpy(_v,&(a),16); _v[lane]; })
           #define vsetq_lane_f64(x,a,lane) ({ double _v[2]; memcpy(_v,&(a),16); _v[lane]=(x); float64x2_t _r; memcpy(&_r,_v,16); _r; })
-          #define vreinterpretq_f64_s64(a) (a)
-          #define vreinterpretq_s64_f64(a) (a)
-          #define vreinterpretq_f64_u64(a) vreinterpretq_s64_u64(a)
-          #define vreinterpretq_u64_f64(a) vreinterpretq_u64_s64(a)
+          #define vreinterpretq_f64_s64(a) vreinterpretq_s32_s64(a)
+          #define vreinterpretq_s64_f64(a) vreinterpretq_s64_s32(a)
+          #define vreinterpretq_f64_u64(a) vreinterpretq_s32_u64(a)
+          #define vreinterpretq_u64_f64(a) vreinterpretq_u64_s32(a)
           #endif
           '''
           if 'float64x2_t;' not in s:
