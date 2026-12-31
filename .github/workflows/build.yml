@@ -24,9 +24,13 @@ jobs:
           echo "$ANDROID_SDK_ROOT/cmake/3.31.6/bin" >> "$GITHUB_PATH"
       - name: clone
         run: |
-          mkdir -p vendor
-          git clone --depth 1 https://github.com/abelbelmonte/PS2Recomp vendor/wf
-          cd vendor/wf && git submodule update --init --depth 1
+          mkdir -p vendor/wf
+          git clone https://github.com/ran-j/PS2Recomp vendor/wf/PS2Recomp
+          cd vendor/wf/PS2Recomp
+          git checkout "$(cat "$GITHUB_WORKSPACE/engine/BASE")"
+          git submodule update --init --depth 1
+          cp -r "$GITHUB_WORKSPACE/engine/." .
+          rm -f BASE
       - name: icon
         run: |
           mkdir -p toolchain/icon/mipmap-xxxhdpi
