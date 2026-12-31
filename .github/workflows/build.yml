@@ -34,16 +34,17 @@ jobs:
       - name: fix shim
         run: |
           grep -rl "D:/AndroidSDK" android engine vendor/wf/PS2Recomp/ps2xRuntime 2>/dev/null | while read f; do
-            echo "arreglando $f"
             sed -i "s|D:/AndroidSDK/SDK/ndk/28.2.13676358|$ANDROID_NDK_HOME|g" "$f"
           done
           python3 - <<'PY'
           import pathlib
           p = pathlib.Path('android/shim/sse2neon.h')
           s = p.read_text()
-          if 'vzip1q_s64' not in s.split('RR_OP2')[0]:
-              fix = '''
+          fix = r'''
           #if defined(__ARM_NEON) && !defined(__aarch64__)
+          #include <math.h>
+          #include <string.h>
+          typedef int64x2_t float64x2_t;
           static inline int64x2_t vzip1q_s64(int64x2_t a, int64x2_t b){ return vcombine_s64(vget_low_s64(a), vget_low_s64(b)); }
           static inline int64x2_t vzip2q_s64(int64x2_t a, int64x2_t b){ return vcombine_s64(vget_high_s64(a), vget_high_s64(b)); }
           static inline int32x4_t vzip1q_s32(int32x4_t a, int32x4_t b){ int32x2x2_t z=vzip_s32(vget_low_s32(a),vget_low_s32(b)); return vcombine_s32(z.val[0],z.val[1]); }
@@ -54,8 +55,28 @@ jobs:
             uint8x8x2_t tbl; tbl.val[0]=vget_low_u8(t); tbl.val[1]=vget_high_u8(t);
             return vcombine_u8(vtbl2_u8(tbl,vget_low_u8(idx)), vtbl2_u8(tbl,vget_high_u8(idx)));
           }
+          static inline float32x4_t vsqrtq_f32(float32x4_t a){
+            float v[4]; vst1q_f32(v,a);
+            for(int i=0;i<4;i++) v[i]=sqrtf(v[i]);
+            return vld1q_f32(v);
+          }
+          static inline float64x2_t vdupq_n_f64(double x){ double v[2]={x,x}; float64x2_t r; memcpy(&r,v,16); return r; }
+          static inline float64x2_t vcvtq_f64_f32(float32x2_t a){ float f[2]; vst1_f32(f,a); double v[2]={(double)f[0],(double)f[1]}; float64x2_t r; memcpy(&r,v,16); return r; }
+          static inline float32x2_t vcvtq_f32_f64(float64x2_t a){ double v[2]; memcpy(v,&a,16); float f[2]={(float)v[0],(float)v[1]}; return vld1_f32(f); }
+          static inline float64x2_t vaddq_f64(float64x2_t a, float64x2_t b){ double x[2],y[2]; memcpy(x,&a,16); memcpy(y,&b,16); x[0]+=y[0]; x[1]+=y[1]; float64x2_t r; memcpy(&r,x,16); return r; }
+          static inline float64x2_t vsubq_f64(float64x2_t a, float64x2_t b){ double x[2],y[2]; memcpy(x,&a,16); memcpy(y,&b,16); x[0]-=y[0]; x[1]-=y[1]; float64x2_t r; memcpy(&r,x,16); return r; }
+          static inline float64x2_t vmulq_f64(float64x2_t a, float64x2_t b){ double x[2],y[2]; memcpy(x,&a,16); memcpy(y,&b,16); x[0]*=y[0]; x[1]*=y[1]; float64x2_t r; memcpy(&r,x,16); return r; }
+          static inline float64x2_t vdivq_f64(float64x2_t a, float64x2_t b){ double x[2],y[2]; memcpy(x,&a,16); memcpy(y,&b,16); x[0]/=y[0]; x[1]/=y[1]; float64x2_t r; memcpy(&r,x,16); return r; }
+          static inline float64x2_t vsqrtq_f64(float64x2_t a){ double x[2]; memcpy(x,&a,16); x[0]=sqrt(x[0]); x[1]=sqrt(x[1]); float64x2_t r; memcpy(&r,x,16); return r; }
+          #define vgetq_lane_f64(a,lane) ({ double _v[2]; memcpy(_v,&(a),16); _v[lane]; })
+          #define vsetq_lane_f64(x,a,lane) ({ double _v[2]; memcpy(_v,&(a),16); _v[lane]=(x); float64x2_t _r; memcpy(&_r,_v,16); _r; })
+          #define vreinterpretq_f64_s64(a) (a)
+          #define vreinterpretq_s64_f64(a) (a)
+          #define vreinterpretq_f64_u64(a) vreinterpretq_s64_u64(a)
+          #define vreinterpretq_u64_f64(a) vreinterpretq_u64_s64(a)
           #endif
           '''
+          if 'float64x2_t;' not in s:
               s = s.replace('#include <arm_neon.h>', '#include <arm_neon.h>\n'+fix, 1)
               p.write_text(s)
               print('shim arreglado')
