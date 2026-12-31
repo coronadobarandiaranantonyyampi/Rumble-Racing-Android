@@ -28,6 +28,15 @@ jobs:
           git submodule update --init --depth 1
           cp -r "$GITHUB_WORKSPACE/engine/." .
           rm -f BASE
+      - name: verify generated game functions
+        run: |
+          table="vendor/wf/PS2Recomp/ps2xRuntime/src/runner/register_functions.cpp"
+          if [[ ! -f "$table" ]] ||
+             ! grep -q "GeneratedFunctionTableInitializer" "$table" ||
+             ! grep -Eq 'g_ps2RecompiledFunctionTable\[[0-9]+\] = .*; // 0x100008' "$table"; then
+            echo "::error::Generated Rumble Racing sources are missing. Recompile SLUS_201.74 with ps2_recomp and place its output in ps2xRuntime/src/runner before building the APK."
+            exit 1
+          fi
       - name: fix shim
         run: |
           grep -rl "D:/AndroidSDK" android engine vendor/wf/PS2Recomp/ps2xRuntime 2>/dev/null | while read f; do
