@@ -8,6 +8,7 @@
 #include "runtime/graphics_thread.h"
 #include "rr_touch.h"
 #include "Stubs/IPU.h"
+#include <array>
 #include <bit>
 #include <cstring>
 #include <initializer_list>
@@ -157,10 +158,31 @@ namespace
 
     void applyRetailPicture(PS2Runtime &runtime)
     {
-        for (uint32_t address : {kPictureEntry, 0x1a8110u, 0x120e60u, 0x12a9f0u,
-                0x1a7f90u, 0x1a7eb0u, 0x1a7f60u, 0x1a8150u, 0x121230u})
-            if (!runtime.hasFunction(address))
-                throw std::runtime_error("Rumble retail picture: required guest function missing");
+        struct GuestFunction
+        {
+            const char *name;
+            uint32_t address;
+        };
+        constexpr std::array requiredFunctions{
+            GuestFunction{"picture decode entry", kPictureEntry},
+            GuestFunction{"temporary DMA buffer allocator", 0x1a8110u},
+            GuestFunction{"EE heap allocator", 0x120e60u},
+            GuestFunction{"GS VRAM allocator", 0x12a9f0u},
+            GuestFunction{"picture upload helper", 0x1a7f90u},
+            GuestFunction{"picture helper 0x1a7eb0", 0x1a7eb0u},
+            GuestFunction{"picture helper 0x1a7f60", 0x1a7f60u},
+            GuestFunction{"picture helper 0x1a8150", 0x1a8150u},
+            GuestFunction{"EE heap free", 0x121230u},
+        };
+        for (const GuestFunction &function : requiredFunctions)
+        {
+            if (!runtime.hasFunction(function.address))
+            {
+                RUNTIME_ERROR("[Rumble retail picture] keeping original guest implementation; missing "
+                    << function.name << " at 0x" << std::hex << function.address << std::dec);
+                return;
+            }
+        }
         if (!runtime.replaceFunction(kPictureEntry, decodeRetailPicture))
             throw std::runtime_error("Rumble retail picture: could not bind verified entry");
     }

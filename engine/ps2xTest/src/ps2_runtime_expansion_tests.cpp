@@ -1182,6 +1182,11 @@ void register_ps2_runtime_expansion_tests()
             t.IsTrue(runtime.lookupFunction(0x1a83a0) == pictureGuestDouble, "February must not receive retail addresses");
             ps2_game_overrides::applyMatching(runtime, "SLUS_201.74", 0x100008, 0x5720d8d8, false);
             t.IsTrue(runtime.lookupFunction(0x1a83a0) == pictureGuestDouble, "unknown identity must not match");
+            runtime.registerFunction(0x120e60, nullptr);
+            ps2_game_overrides::applyMatching(runtime, "SLUS_201.74", 0x100008, 0x5720d8d8, true);
+            t.IsTrue(runtime.lookupFunction(0x1a83a0) == pictureGuestDouble,
+                     "a missing helper keeps the original picture implementation");
+            runtime.registerFunction(0x120e60, pictureGuestDouble);
             ps2_game_overrides::applyMatching(runtime, "SLUS_201.74", 0x100008, 0x5720d8d8, true);
             std::memcpy(ram + 0x1000, kPictureFixture.data(), kPictureFixture.size());
             const uint32_t manager = 0x6000;
