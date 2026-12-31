@@ -37,7 +37,29 @@ jobs:
             echo "arreglando $f"
             sed -i "s|D:/AndroidSDK/SDK/ndk/28.2.13676358|$ANDROID_NDK_HOME|g" "$f"
           done
-          grep -rn "D:/" android/shim || true
+          python3 - <<'PY'
+          import pathlib
+          p = pathlib.Path('android/shim/sse2neon.h')
+          s = p.read_text()
+          if 'vzip1q_s64' not in s.split('RR_OP2')[0]:
+              fix = '''
+          #if defined(__ARM_NEON) && !defined(__aarch64__)
+          static inline int64x2_t vzip1q_s64(int64x2_t a, int64x2_t b){ return vcombine_s64(vget_low_s64(a), vget_low_s64(b)); }
+          static inline int64x2_t vzip2q_s64(int64x2_t a, int64x2_t b){ return vcombine_s64(vget_high_s64(a), vget_high_s64(b)); }
+          static inline int32x4_t vzip1q_s32(int32x4_t a, int32x4_t b){ int32x2x2_t z=vzip_s32(vget_low_s32(a),vget_low_s32(b)); return vcombine_s32(z.val[0],z.val[1]); }
+          static inline int32x4_t vzip2q_s32(int32x4_t a, int32x4_t b){ int32x2x2_t z=vzip_s32(vget_high_s32(a),vget_high_s32(b)); return vcombine_s32(z.val[0],z.val[1]); }
+          static inline int16x8_t vzip1q_s16(int16x8_t a, int16x8_t b){ int16x4x2_t z=vzip_s16(vget_low_s16(a),vget_low_s16(b)); return vcombine_s16(z.val[0],z.val[1]); }
+          static inline int16x8_t vzip2q_s16(int16x8_t a, int16x8_t b){ int16x4x2_t z=vzip_s16(vget_high_s16(a),vget_high_s16(b)); return vcombine_s16(z.val[0],z.val[1]); }
+          static inline uint8x16_t vqtbl1q_u8(uint8x16_t t, uint8x16_t idx){
+            uint8x8x2_t tbl; tbl.val[0]=vget_low_u8(t); tbl.val[1]=vget_high_u8(t);
+            return vcombine_u8(vtbl2_u8(tbl,vget_low_u8(idx)), vtbl2_u8(tbl,vget_high_u8(idx)));
+          }
+          #endif
+          '''
+              s = s.replace('#include <arm_neon.h>', '#include <arm_neon.h>\n'+fix, 1)
+              p.write_text(s)
+              print('shim arreglado')
+          PY
       - name: icon
         run: |
           mkdir -p toolchain/icon/mipmap-xxxhdpi
@@ -46,7 +68,6 @@ jobs:
           from PIL import Image
           import glob
           cands = glob.glob('**/*icon*.png', recursive=True) + glob.glob('assets/**/*.png', recursive=True)
-          print(cands[:20])
           if cands:
               Image.open(cands[0]).convert('RGBA').resize((192,192)).save('toolchain/icon/mipmap-xxxhdpi/ic_launcher.png')
           else:
