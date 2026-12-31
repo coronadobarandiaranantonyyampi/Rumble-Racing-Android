@@ -333,7 +333,13 @@ namespace android_setup
     }
     static std::string installNow(const std::string &image, const std::string &files, bool compress, Progress &p)
     {
-        if (isArchive(image)) return installArchive(image, files, p);
+        RUNTIME_LOG("[setup] validating and loading selected disc image" << std::endl);
+        if (isArchive(image))
+        {
+            std::string error = installArchive(image, files, p);
+            if (error.empty()) RUNTIME_LOG("[setup] disc files installed from archive" << std::endl);
+            return error;
+        }
         namespace fs = std::filesystem; Disc disc; if (!disc.open(image)) return "This file is not a disc image.";
         uint8_t d[2048]; std::vector<Item> all; disc.read(16, d);
         if (!walk(disc, u32(d + 158), u32(d + 166), "", all)) return "The disc image is damaged.";
@@ -370,6 +376,7 @@ namespace android_setup
             if (i.name == "SLUS_201.74" && ~crc != 0x5720d8d8u) return "This is a different version of the game.";
         }
         fs::rename(part, files + "/disc", ec);
+        if (!ec) RUNTIME_LOG("[setup] disc files installed" << (compress ? " (compressed)" : " (plain)") << std::endl);
         return ec ? "Cannot finish: " + ec.message() : "";
     }
 }
@@ -518,12 +525,26 @@ namespace android_setup
     static bool updateGate() // false: the window was closed
     {
         namespace t = android_touch; rr_gfx::load();
+        if (!t::updateEnabled())
+        {
+#if defined(__arm__) && !defined(__aarch64__)
+            RUNTIME_LOG("[update] disabled by default on 32-bit ARM; set PS2_UPDATE_CHECK=1 to enable" << std::endl);
+#else
+            RUNTIME_LOG("[update] disabled by PS2_UPDATE_CHECK" << std::endl);
+#endif
+            return true;
+        }
         const std::string mark = t::startingPath(); std::error_code ec; const bool stuck = std::filesystem::exists(mark, ec);
         if (FILE *f = std::fopen(mark.c_str(), "w")) std::fclose(f);
         if (!rr_gfx::get(rr_gfx::gUpdate)) return true;
-        if (t::updateState == 0) { t::updateState = 1; std::thread(t::checkUpdate).detach(); }
+        if (t::updateState == 0) t::startUpdateCheck();
         const double since = GetTime(), limit = stuck ? 6.0 : 0.0;
         while (t::updateState != 2 && GetTime() - since < limit) { if (WindowShouldClose()) return false; if (GetTime() - since > 0.8) show({"Checking for a new version"}); else { BeginDrawing(); ClearBackground(BLACK); EndDrawing(); } }
+        if (t::updateState != 2)
+        {
+            if (stuck) RUNTIME_LOG("[update] startup wait timed out; continuing without an update result" << std::endl);
+            else RUNTIME_LOG("[update] continuing startup while the check runs in the background" << std::endl);
+        }
         t::Update u;
         if (t::updateState == 2) { std::lock_guard lock(t::updateMutex); u = t::updateFound; }
         else

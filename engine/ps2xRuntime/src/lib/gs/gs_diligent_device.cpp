@@ -7,6 +7,7 @@
 #include "runtime/gs/ps2_gs_psmct16.h"
 #include "runtime/gs/ps2_gs_psmt8.h"
 #include "runtime/gs/ps2_gs_psmt4.h"
+#include "ps2_log.h"
 
 #include "Common/interface/RefCntAutoPtr.hpp"
 #include "Graphics/GraphicsEngine/interface/RenderDevice.h"
@@ -1056,10 +1057,14 @@ struct GSDiligentDevice::Impl
 #if PS2X_GPU_Vk
         case Api::Vulkan:
         {
+            RUNTIME_LOG("[vulkan] getting Diligent Vulkan factory\n");
             auto *factory = GetEngineFactoryVk();
             EngineVkCreateInfo ci;
             ChooseAdapter(factory, ci);
+            RUNTIME_LOG("[vulkan] creating device and contexts\n");
             factory->CreateDeviceAndContextsVk(ci, &device, &context);
+            if (device && context) RUNTIME_LOG("[vulkan] device and contexts initialized\n");
+            else RUNTIME_ERROR("[vulkan] device or context creation returned null\n");
             break;
         }
 #endif

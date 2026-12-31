@@ -26,8 +26,10 @@
 #include <thread>
 #include <cstdio>
 #include <cstring>
+#include <cstdint>
 #include <chrono>
 #include <deque>
+#include <unwind.h>
 #endif
 
 namespace
@@ -35,6 +37,35 @@ namespace
 #if defined(__ANDROID__)
     int g_logcatPipeFds[2]{-1, -1};
     std::thread g_logcatThread;
+    constexpr const char *kSharedDebugLog = "/sdcard/RumbleRacing/debug.log";
+    constexpr const char *kFallbackDebugLog = "/storage/emulated/0/Android/data/com.rumble.port/files/debug.log";
+
+    void logFatalLine(const char *line)
+    {
+        FILE *file = std::fopen(kSharedDebugLog, "a");
+        if (!file) file = std::fopen(kFallbackDebugLog, "a");
+        if (file) { std::fprintf(file, "%s\n", line); std::fflush(file); std::fclose(file); }
+        __android_log_write(ANDROID_LOG_ERROR, "ps2x", line);
+    }
+
+    _Unwind_Reason_Code logStackFrame(_Unwind_Context *context, void *data)
+    {
+        auto *frame = static_cast<unsigned *>(data);
+        const std::uintptr_t address = _Unwind_GetIP(context);
+        if (!address) return _URC_END_OF_STACK;
+        char line[96];
+        std::snprintf(line, sizeof line, "[stack] #%u 0x%llx", (*frame)++, static_cast<unsigned long long>(address));
+        logFatalLine(line);
+        return _URC_NO_REASON;
+    }
+
+    void logStackTrace()
+    {
+        logFatalLine("[stack] native backtrace:");
+        unsigned frame = 0;
+        _Unwind_Backtrace(logStackFrame, &frame);
+        if (!frame) logFatalLine("[stack] no frames available");
+    }
 
     void stopLogcatRedirect()
     {
@@ -77,6 +108,11 @@ namespace
                                          // when Android ends the game for memory the next start's automatic report carries them (prevlog.txt).
                                          const std::string own = rr_path::kOld, last = own + "lastlog.txt";
                                          std::rename(last.c_str(), (own + "prevlog.txt").c_str());
+                                         const std::string fallbackPath = own + "debug.log";
+                                         FILE *debug = std::fopen(kSharedDebugLog, "a");
+                                         bool shared = debug != nullptr;
+                                         if (!debug) debug = std::fopen(fallbackPath.c_str(), "a");
+                                         if (!debug) __android_log_print(ANDROID_LOG_ERROR, "ps2x", "Cannot open debug.log in shared or app storage");
                                          std::deque<std::string> kept; size_t keptBytes = 0; auto written = std::chrono::steady_clock::now();
                                          while (fgets(line, sizeof(line), reader))
                                          {
@@ -86,6 +122,26 @@ namespace
                                                  line[len - 1] = '\0';
                                              }
                                              __android_log_write(ANDROID_LOG_INFO, "ps2x", line);
+                                             if (!shared)
+                                             {
+                                                 if (FILE *to = std::fopen(kSharedDebugLog, "a"))
+                                                 {
+                                                     if (debug) std::fflush(debug);
+                                                     if (!debug || debug != to)
+                                                     {
+                                                         if (FILE *from = std::fopen(fallbackPath.c_str(), "rb"))
+                                                         {
+                                                             char copy[8192]; size_t n;
+                                                             while ((n = std::fread(copy, 1, sizeof copy, from)) != 0) std::fwrite(copy, 1, n, to);
+                                                             std::fclose(from);
+                                                         }
+                                                     }
+                                                     if (debug) std::fclose(debug);
+                                                     debug = to; shared = true;
+                                                     __android_log_print(ANDROID_LOG_INFO, "ps2x", "debug.log moved to /sdcard/RumbleRacing/debug.log");
+                                                 }
+                                             }
+                                             if (debug) { std::fprintf(debug, "%s\n", line); std::fflush(debug); }
                                              rr_touch::keepGameLine(line);
                                              kept.emplace_back(line); keptBytes += kept.back().size() + 1;
                                              while (keptBytes > 48000) { keptBytes -= kept.front().size() + 1; kept.pop_front(); }
@@ -99,6 +155,7 @@ namespace
                                                  }
                                              }
                                          }
+                                         if (debug) std::fclose(debug);
                                          fclose(reader);
                                          g_logcatPipeFds[0] = -1;
                                      });
@@ -120,7 +177,11 @@ namespace
     {
         std::set_terminate([]()
                            {
+#if defined(__ANDROID__)
+                               logFatalLine("[terminate] unhandled exception");
+#else
                                std::cerr << "[terminate] unhandled exception" << std::endl;
+#endif
                                const std::exception_ptr ep = std::current_exception();
                                if (ep)
                                {
@@ -130,19 +191,40 @@ namespace
                                    }
                                    catch (const std::system_error &e)
                                    {
+#if defined(__ANDROID__)
+                                       char line[512];
+                                       std::snprintf(line, sizeof line, "[terminate] std::system_error code=%d category=%s message=%s",
+                                                     e.code().value(), e.code().category().name(), e.what());
+                                       logFatalLine(line);
+#else
                                        std::cerr << "[terminate] std::system_error code=" << e.code().value()
                                                  << " category=" << e.code().category().name()
                                                  << " message=" << e.what() << std::endl;
+#endif
                                    }
                                    catch (const std::exception &e)
                                    {
+#if defined(__ANDROID__)
+                                       char line[512];
+                                       std::snprintf(line, sizeof line, "[terminate] std::exception: %s", e.what());
+                                       logFatalLine(line);
+#else
                                        std::cerr << "[terminate] std::exception: " << e.what() << std::endl;
+#endif
                                    }
                                    catch (...)
                                    {
+#if defined(__ANDROID__)
+                                       logFatalLine("[terminate] non-std exception");
+#else
                                        std::cerr << "[terminate] non-std exception" << std::endl;
+#endif
                                    }
                                }
+#if defined(__ANDROID__)
+                               logStackTrace();
+#endif
+                               std::cerr.flush();
                                std::abort(); });
     }
 
@@ -212,10 +294,13 @@ int RunGSReplay(const char *file); // local: gs_replay.inl
 bool RumbleSetup(); // local: android_setup.inl
 int main(int argc, char *argv[])
 {
+    setupTerminateLogger();
 #if defined(__ANDROID__)
     // local: a second activity in the same process cannot share the globals; end cleanly.
     { static bool started = false; if (started) std::_Exit(0); started = true; }
+    rr_path::pick();
     redirectStdioToLogcat();
+    std::cerr << "[main] application startup" << std::endl;
     if (auto *app = GetAndroidApp())
     {
         gFocusChanged = app->activity->callbacks->onWindowFocusChanged; app->activity->callbacks->onWindowFocusChanged = hideBars;
@@ -229,7 +314,6 @@ int main(int argc, char *argv[])
         for (const char *name : {"PS2_GS_GPU_ASYNC_PRESENT", "PS2_GS_ASYNC_LOCAL_COPY", "PS2_GS_ASYNC_TEXFLUSH", "PS2_GS_DEPTH_PREFETCH", "PS2_GS_NO_DRAW_DEBUG", "PS2_GRAPHICS_THREADS"}) setenv(name, "1", 1);
         setenv("PS2_GS_GPU", "vulkan", 1); setenv("PS2_GS_HW", "1", 1);
         setenv("PS2_DISPLAY_ASPECT", "4:3", 1);
-        rr_path::pick();
         if (FILE *config = std::fopen(rr_path::file("rumble.cfg").c_str(), "r"))
         {
             char line[512];
@@ -275,10 +359,10 @@ int main(int argc, char *argv[])
     }
     android_profiler::Start();
 #endif
-    setupTerminateLogger();
 
     try
     {
+        std::cerr << "[main] preparing runtime" << std::endl;
         if (const char *replay = std::getenv("PS2_GS_REPLAY"); replay && *replay) return RunGSReplay(replay);
         std::filesystem::path pathObj = getExecutablePath(argc, argv);
 
@@ -321,21 +405,26 @@ int main(int argc, char *argv[])
             },
             &debugPanel);
 #endif
+        std::cerr << "[main] initializing runtime and Vulkan" << std::endl;
         if (!runtime.initialize(windowTitle.c_str()))
         {
             std::cerr << "Failed to initialize PS2 runtime" << std::endl;
             return 1;
         }
+        std::cerr << "[main] runtime and Vulkan initialized" << std::endl;
 
 #if defined(__ANDROID__)
+        std::cerr << "[main] starting disc setup" << std::endl;
         if (!RumbleSetup()) std::_Exit(0);
         filePathStr = rr_path::file("disc/SLUS_201.74"); // the folder may have changed
+        std::cerr << "[main] loading game from " << filePathStr << std::endl;
 #endif
         if (!runtime.loadELF(filePathStr))
         {
             std::cerr << "Failed to load ELF file: " << filePathStr << std::endl;
             return 1;
         }
+        std::cerr << "[main] game loaded" << std::endl;
 
         runtime.run();
 
@@ -353,11 +442,27 @@ int main(int argc, char *argv[])
     }
     catch (const std::exception &e)
     {
+#if defined(__ANDROID__)
+        char line[1024];
+        std::snprintf(line, sizeof line, "[main] fatal exception: %s", e.what());
+        logFatalLine(line);
+#else
         std::cerr << "[main] fatal exception: " << e.what() << std::endl;
+#endif
+#if defined(__ANDROID__)
+        logStackTrace();
+#endif
     }
     catch (...)
     {
+#if defined(__ANDROID__)
+        logFatalLine("[main] fatal exception: unknown");
+#else
         std::cerr << "[main] fatal exception: unknown" << std::endl;
+#endif
+#if defined(__ANDROID__)
+        logStackTrace();
+#endif
     }
 
     std::cout.flush();
