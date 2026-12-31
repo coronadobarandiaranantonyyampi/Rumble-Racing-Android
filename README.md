@@ -85,6 +85,8 @@ Of the PS2 library functions the game uses, **56% (243 of 435) are replaced by o
 
 **Requirements:** Android 10 or newer (8 and 9 can install it, not tested yet), a 64-bit ARM phone with Vulkan, and about 1 GB free during setup. More in [PLAYING](docs/PLAYING.md).
 
+To download the experimental 32-bit APK, open **Actions → Build armeabi-v7a APK → Run workflow**. After the run finishes, open it and download the **rumble-racing-armeabi-v7a** artifact.
+
 ## Tested phones
 
 From bug reports sent by testers (races only, frames per second; the target is 60 unless the player chose 90 or 120):

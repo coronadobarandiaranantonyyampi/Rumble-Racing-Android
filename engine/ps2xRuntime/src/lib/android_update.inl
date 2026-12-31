@@ -10,6 +10,15 @@
     static std::mutex updateMutex; static Update updateFound; static std::atomic<int> updateState{0}; // 0 not asked, 1 asking, 2 done
     static bool updateShown = false, updateMenuSeen = false;
     static std::atomic<bool> updateFailed{false}; // no answer from GitHub
+    static bool updateEnabled()
+    {
+        const char *setting = std::getenv("PS2_UPDATE_CHECK");
+#if defined(__arm__) && !defined(__aarch64__)
+        return setting && std::strcmp(setting, "1") == 0;
+#else
+        return !setting || std::strcmp(setting, "0") != 0;
+#endif
+    }
     // update.cfg: the last newer release found (for a start where the answer is slow) and when it was put off. starting.tmp stands
     // from the opening of the app to the first main menu: still there = the last start never got that far.
     static std::string updatePath() { return rr_path::dir() + "update.cfg"; }
@@ -116,35 +125,60 @@
     static void updateCancel() { Jvm j; if (jclass k = j.env ? updater(j.env) : nullptr) j.env->CallStaticVoidMethod(k, j.env->GetStaticMethodID(k, "cancel", "()V")); }
     static void checkUpdate() // on a thread
     {
-        const std::string mine = updateMine();
-        if (const std::string slow = property("debug.rumble.update_slow"); !slow.empty()) std::this_thread::sleep_for(std::chrono::seconds(std::atoi(slow.c_str()))); // a test
-        std::string s = get(kReleases, 1u << 20); Update best;
-        if (s.empty() || property("debug.rumble.update_api") == "0") { s = get(kLatest, 1u << 16); RUNTIME_LOG("[update] no answer from the release list, the kept one: " << s.size() << " bytes" << std::endl); }
-        // "upload_url" comes once per release, before its html_url, author, tag_name, name, draft and prerelease.
-        for (size_t at = s.find("\"upload_url\":"); at != std::string::npos; )
+        RUNTIME_LOG("[update] check started" << std::endl);
+        try
         {
-            const size_t next = s.find("\"upload_url\":", at + 1), to = next == std::string::npos ? s.size() : next;
-            const std::string tag = jsonField(s, at, to, "tag_name"), url = jsonField(s, at, to, "html_url");
-            if (!tag.empty() && url.find("/releases/tag/") != std::string::npos && jsonField(s, at, to, "draft") != "true" && newer(tag, mine.c_str()) && (best.tag.empty() || newer(tag, best.tag.c_str())))
-                best = {tag, url, jsonField(s, at, to, "name"), jsonField(s, at, to, "prerelease") == "true"}, updateFile(s, at, to, best);
-            at = next;
+            const std::string mine = updateMine();
+            if (const std::string slow = property("debug.rumble.update_slow"); !slow.empty()) std::this_thread::sleep_for(std::chrono::seconds(std::atoi(slow.c_str()))); // a test
+            std::string s = get(kReleases, 1u << 20); Update best;
+            if (s.empty() || property("debug.rumble.update_api") == "0") { s = get(kLatest, 1u << 16); RUNTIME_LOG("[update] no answer from the release list, the kept one: " << s.size() << " bytes" << std::endl); }
+            // "upload_url" comes once per release, before its html_url, author, tag_name, name, draft and prerelease.
+            for (size_t at = s.find("\"upload_url\":"); at != std::string::npos; )
+            {
+                const size_t next = s.find("\"upload_url\":", at + 1), to = next == std::string::npos ? s.size() : next;
+                const std::string tag = jsonField(s, at, to, "tag_name"), url = jsonField(s, at, to, "html_url");
+                if (!tag.empty() && url.find("/releases/tag/") != std::string::npos && jsonField(s, at, to, "draft") != "true" && newer(tag, mine.c_str()) && (best.tag.empty() || newer(tag, best.tag.c_str())))
+                    best = {tag, url, jsonField(s, at, to, "name"), jsonField(s, at, to, "prerelease") == "true"}, updateFile(s, at, to, best);
+                at = next;
+            }
+            RUNTIME_LOG("[update] " << s.size() << " bytes from GitHub, newest above " << mine << ": " << (best.tag.empty() ? "none" : best.tag) << (best.apk.empty() ? "" : ", can be installed from here") << std::endl);
+            if (s.empty()) updateFailed = true;
+            else
+            {
+                long long later = 0; if (!best.tag.empty() && updateRead()["tag"] == best.tag) later = std::atoll(updateRead()["later"].c_str());
+                updateWrite(best, later); std::lock_guard lock(updateMutex); updateFound = best;
+            }
         }
-        RUNTIME_LOG("[update] " << s.size() << " bytes from GitHub, newest above " << mine << ": " << (best.tag.empty() ? "none" : best.tag) << (best.apk.empty() ? "" : ", can be installed from here") << std::endl);
-        if (s.empty()) updateFailed = true;
-        else
+        catch (const std::exception &e)
         {
-            long long later = 0; if (!best.tag.empty() && updateRead()["tag"] == best.tag) later = std::atoll(updateRead()["later"].c_str());
-            updateWrite(best, later); std::lock_guard lock(updateMutex); updateFound = best;
+            updateFailed = true;
+            RUNTIME_ERROR("[update] check failed; continuing startup: " << e.what() << std::endl);
         }
+        catch (...)
+        {
+            updateFailed = true;
+            RUNTIME_ERROR("[update] check failed with an unknown error; continuing startup" << std::endl);
+        }
+        if (updateFailed) RUNTIME_LOG("[update] unavailable; continuing startup normally" << std::endl);
         updateState = 2;
+    }
+    static void startUpdateCheck()
+    {
+        updateState = 1;
+        try { std::thread(checkUpdate).detach(); }
+        catch (const std::exception &e)
+        {
+            updateFailed = true; updateState = 2;
+            RUNTIME_ERROR("[update] could not start check; continuing startup: " << e.what() << std::endl);
+        }
     }
     // When the start did not show it (a slow answer): over the opening or on the main menu, after the bug report question, once per start.
     static bool updateQuestion()
     {
         const uint32_t fe = peek<uint32_t>(0x1f28fc); const bool menu = fe && rr_touch::fresh(rr_touch::menu.listTime) && peek<int16_t>(fe) == 100;
         if (menu && !updateMenuSeen) { updateMenuSeen = true; std::remove(startingPath().c_str()); }
-        if (!rr_gfx::get(rr_gfx::gUpdate) || updateShown) return false;
-        if (updateState == 0) { updateState = 1; std::thread(checkUpdate).detach(); return false; }
+        if (!updateEnabled() || !rr_gfx::get(rr_gfx::gUpdate) || updateShown) return false;
+        if (updateState == 0) { startUpdateCheck(); return false; }
         if (updateState != 2 || (!menu && updateMenuSeen)) return false;
         Update u; { std::lock_guard lock(updateMutex); u = updateFound; }
         if (u.tag.empty() || updatePutOff(u.tag)) { updateShown = true; return false; }
