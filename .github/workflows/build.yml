@@ -31,6 +31,13 @@ jobs:
           git submodule update --init --depth 1
           cp -r "$GITHUB_WORKSPACE/engine/." .
           rm -f BASE
+      - name: fix shim
+        run: |
+          grep -rl "D:/AndroidSDK" android engine vendor/wf/PS2Recomp/ps2xRuntime 2>/dev/null | while read f; do
+            echo "arreglando $f"
+            sed -i "s|D:/AndroidSDK/SDK/ndk/28.2.13676358|$ANDROID_NDK_HOME|g" "$f"
+          done
+          grep -rn "D:/" android/shim || true
       - name: icon
         run: |
           mkdir -p toolchain/icon/mipmap-xxxhdpi
