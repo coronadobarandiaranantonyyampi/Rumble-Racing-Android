@@ -37,7 +37,12 @@ jobs:
             sed -i "s|D:/AndroidSDK/SDK/ndk/28.2.13676358|$ANDROID_NDK_HOME|g" "$f"
           done
           python3 - <<'PY'
-          import pathlib
+          import pathlib, glob
+          for fn in glob.glob('**/android_profiler.inl', recursive=True):
+              p = pathlib.Path(fn); s = p.read_text()
+              s = s.replace('m.pc', '\n#ifdef __arm__\nm.arm_pc\n#else\nm.pc\n#endif\n')
+              s = s.replace('m.regs[30]', '\n#ifdef __arm__\nm.arm_lr\n#else\nm.regs[30]\n#endif\n')
+              p.write_text(s); print('profiler arreglado', fn)
           p = pathlib.Path('android/shim/sse2neon.h')
           s = p.read_text()
           fix = r'''
