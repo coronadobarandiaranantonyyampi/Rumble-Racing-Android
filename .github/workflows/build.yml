@@ -35,7 +35,16 @@ jobs:
         run: |
           mkdir -p toolchain/icon/mipmap-xxxhdpi
           python3 -m pip install -q pillow
-          python3 -c "from PIL import Image; Image.open('android/icon.png').convert('RGBA').resize((192,192)).save('toolchain/icon/mipmap-xxxhdpi/ic_launcher.png')"
+          python3 - <<'PY'
+          from PIL import Image
+          import glob
+          cands = glob.glob('**/*icon*.png', recursive=True) + glob.glob('assets/**/*.png', recursive=True)
+          print(cands[:20])
+          if cands:
+              Image.open(cands[0]).convert('RGBA').resize((192,192)).save('toolchain/icon/mipmap-xxxhdpi/ic_launcher.png')
+          else:
+              Image.new('RGBA', (192,192), (200,30,30,255)).save('toolchain/icon/mipmap-xxxhdpi/ic_launcher.png')
+          PY
       - name: keystore
         run: |
           mkdir -p "$HOME/.android"
