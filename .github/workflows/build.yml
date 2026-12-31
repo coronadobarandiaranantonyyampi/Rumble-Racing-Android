@@ -67,11 +67,21 @@ jobs:
             uint8x8x2_t tbl; tbl.val[0]=vget_low_u8(t); tbl.val[1]=vget_high_u8(t);
             return vcombine_u8(vtbl2_u8(tbl,vget_low_u8(idx)), vtbl2_u8(tbl,vget_high_u8(idx)));
           }
-          static inline float32x4_t vsqrtq_f32(float32x4_t a){
-            float v[4]; vst1q_f32(v,a);
-            for(int i=0;i<4;i++) v[i]=sqrtf(v[i]);
-            return vld1q_f32(v);
-          }
+          static inline float32x4_t vsqrtq_f32(float32x4_t a){ float v[4]; vst1q_f32(v,a); for(int i=0;i<4;i++) v[i]=sqrtf(v[i]); return vld1q_f32(v); }
+          static inline float32x4_t vdivq_f32(float32x4_t a, float32x4_t b){ float x[4],y[4]; vst1q_f32(x,a); vst1q_f32(y,b); for(int i=0;i<4;i++) x[i]/=y[i]; return vld1q_f32(x); }
+          static inline uint32_t vaddvq_u32(uint32x4_t a){ uint32_t v[4]; vst1q_u32(v,a); return v[0]+v[1]+v[2]+v[3]; }
+          static inline int32_t vaddvq_s32(int32x4_t a){ int32_t v[4]; vst1q_s32(v,a); return v[0]+v[1]+v[2]+v[3]; }
+          static inline float vaddvq_f32(float32x4_t a){ float v[4]; vst1q_f32(v,a); return v[0]+v[1]+v[2]+v[3]; }
+          static inline uint16_t vaddvq_u16(uint16x8_t a){ uint16_t v[8]; vst1q_u16(v,a); uint32_t s=0; for(int i=0;i<8;i++) s+=v[i]; return (uint16_t)s; }
+          static inline int16_t vaddvq_s16(int16x8_t a){ int16_t v[8]; vst1q_s16(v,a); int32_t s=0; for(int i=0;i<8;i++) s+=v[i]; return (int16_t)s; }
+          static inline uint8_t vaddvq_u8(uint8x16_t a){ uint8_t v[16]; vst1q_u8(v,a); uint32_t s=0; for(int i=0;i<16;i++) s+=v[i]; return (uint8_t)s; }
+          static inline int8_t vaddvq_s8(int8x16_t a){ int8_t v[16]; vst1q_s8(v,a); int32_t s=0; for(int i=0;i<16;i++) s+=v[i]; return (int8_t)s; }
+          static inline float vmaxvq_f32(float32x4_t a){ float v[4]; vst1q_f32(v,a); float m=v[0]; for(int i=1;i<4;i++) if(v[i]>m) m=v[i]; return m; }
+          static inline float vminvq_f32(float32x4_t a){ float v[4]; vst1q_f32(v,a); float m=v[0]; for(int i=1;i<4;i++) if(v[i]<m) m=v[i]; return m; }
+          static inline int32_t vmaxvq_s32(int32x4_t a){ int32_t v[4]; vst1q_s32(v,a); int32_t m=v[0]; for(int i=1;i<4;i++) if(v[i]>m) m=v[i]; return m; }
+          static inline int32_t vminvq_s32(int32x4_t a){ int32_t v[4]; vst1q_s32(v,a); int32_t m=v[0]; for(int i=1;i<4;i++) if(v[i]<m) m=v[i]; return m; }
+          static inline uint32_t vmaxvq_u32(uint32x4_t a){ uint32_t v[4]; vst1q_u32(v,a); uint32_t m=v[0]; for(int i=1;i<4;i++) if(v[i]>m) m=v[i]; return m; }
+          static inline uint32_t vminvq_u32(uint32x4_t a){ uint32_t v[4]; vst1q_u32(v,a); uint32_t m=v[0]; for(int i=1;i<4;i++) if(v[i]<m) m=v[i]; return m; }
           static inline float64x2_t vdupq_n_f64(double x){ double v[2]={x,x}; float64x2_t r; memcpy(&r,v,16); return r; }
           static inline float64x2_t vcvtq_f64_f32(float32x2_t a){ float f[2]; vst1_f32(f,a); double v[2]={(double)f[0],(double)f[1]}; float64x2_t r; memcpy(&r,v,16); return r; }
           static inline float32x2_t vcvtq_f32_f64(float64x2_t a){ double v[2]; memcpy(v,&a,16); float f[2]={(float)v[0],(float)v[1]}; return vld1_f32(f); }
